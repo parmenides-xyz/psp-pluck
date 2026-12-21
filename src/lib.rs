@@ -173,6 +173,7 @@ impl PluckContext {
             let resolver = build_resolver(&self.file_registry);
             // Time parsing of the actual program only. The stdlib is parsed
             // separately in `load_stdlib` and is intentionally excluded.
+            #[cfg(not(target_os = "zkvm"))]
             let parse_start = std::time::Instant::now();
             let queries = parse_toplevel(
                 source,
@@ -181,7 +182,10 @@ impl PluckContext {
                 &mut self.defs,
                 &resolver,
             );
-            self.parse_time = parse_start.elapsed();
+            #[cfg(not(target_os = "zkvm"))]
+            {
+                self.parse_time = parse_start.elapsed();
+            }
             queries
         };
 
@@ -226,7 +230,7 @@ impl PluckContext {
         inference::spn::evidence::clear_intern_table();
         inference::spn::evidence::clear_mul_cache();
         let mut state = LazyKCState::new(LazyKCConfig::default());
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(not(any(target_arch = "wasm32", target_os = "zkvm")))]
         {
             state.start_time = Some(std::time::Instant::now());
         }
@@ -234,6 +238,7 @@ impl PluckContext {
         // Symbolic execution (program → BDD) starts here. `get_query_val`
         // compiles the query wrapper; the distribution handlers compile the
         // model/evidence and add their own compile time to this prefix.
+        #[cfg(not(target_os = "zkvm"))]
         let sym_start = std::time::Instant::now();
         let query_val = match self.get_query_val(expr, &mut state) {
             Some(val) => val,
@@ -241,7 +246,10 @@ impl PluckContext {
                 return self.empty_distribution(display_str);
             }
         };
+        #[cfg(not(target_os = "zkvm"))]
         let sym_pre = sym_start.elapsed();
+        #[cfg(target_os = "zkvm")]
+        let sym_pre = Duration::ZERO;
 
         let kind = match query_val.as_ref() {
             PluckValue::Value { constructor, args } if *constructor == self.syms.marginal_sym => {
@@ -284,6 +292,7 @@ impl PluckContext {
             return ResultKind::Distribution { items: Vec::new() };
         }
         let thunk = args[0].clone();
+        #[cfg(not(target_os = "zkvm"))]
         let compile_start = std::time::Instant::now();
         let full = {
             let mut ctx = CompilerCtx {
@@ -299,7 +308,10 @@ impl PluckContext {
             let (thunk_worlds, _) = ctx.evaluate_thunk(&thunk, &mut mode);
             ctx.infer_full_distribution(thunk_worlds)
         };
+        #[cfg(not(target_os = "zkvm"))]
         let symbolic = sym_pre + compile_start.elapsed();
+        #[cfg(target_os = "zkvm")]
+        let symbolic = sym_pre;
         self.run_distribution(full, state, symbolic)
     }
 
@@ -347,6 +359,7 @@ impl PluckContext {
             }
             Some((expr, env)) => (expr, env),
         };
+        #[cfg(not(target_os = "zkvm"))]
         let compile_start = std::time::Instant::now();
         let full = {
             let mut ctx = CompilerCtx {
@@ -362,7 +375,10 @@ impl PluckContext {
             let (ret_worlds, _) = ctx.traced_compile(&given_expr, &env, &mut mode, 0);
             ctx.infer_full_distribution(ret_worlds)
         };
+        #[cfg(not(target_os = "zkvm"))]
         let symbolic = sym_pre + compile_start.elapsed();
+        #[cfg(target_os = "zkvm")]
+        let symbolic = sym_pre;
         self.run_distribution(full, state, symbolic)
     }
 
@@ -660,6 +676,7 @@ fn distribution_items(
         // globally (flattened across worlds) loses entries on same-path
         // collisions and leaks expressions from other worlds into the
         // per-world registry, both of which cause downstream panics.
+        #[cfg(not(target_os = "zkvm"))]
         let naming_t0 = std::time::Instant::now();
         let naming = NamingScheme::derive(positions, interner, types);
         // Every scale each gamma RATE variable is queried at, as a set: a
@@ -671,8 +688,10 @@ fn distribution_items(
         for (var, scale) in positions.gamma_path_to_var.values() {
             gamma_query_scales.entry(*var).or_default().insert(*scale);
         }
+        #[cfg(not(target_os = "zkvm"))]
         let naming_setup = naming_t0.elapsed();
         let scope = scope_of(val);
+        #[cfg(not(target_os = "zkvm"))]
         let t0 = std::time::Instant::now();
         let evidence = state.wmc_spn(bf.clone());
         // Cover queried Poisson/Exponential draws with vacuous
@@ -686,12 +705,15 @@ fn distribution_items(
         let evidence = gamma_draw_refs(val).into_iter().fold(evidence, |spn, r| {
             spn * Spn::leaf(EvidenceLeaf::Gamma(r.vacuous_stat()))
         });
+        #[cfg(not(target_os = "zkvm"))]
         let t1 = std::time::Instant::now();
         let posterior = evidence.posterior(priors, &scope);
+        #[cfg(not(target_os = "zkvm"))]
         let t2 = std::time::Instant::now();
         // `.components()` is eager (allocates the whole flattened mixture up
         // front), so binding it here isolates the flatten cost from the loop.
         let comps = posterior.components();
+        #[cfg(not(target_os = "zkvm"))]
         let t3 = std::time::Instant::now();
 
         let mut n_components = 0usize;
@@ -718,19 +740,18 @@ fn distribution_items(
         // Capture the consume-loop end explicitly (rather than `t3.elapsed()`)
         // so the recorded `display` window unambiguously excludes the size
         // walks `record_world` runs after this point.
+        #[cfg(not(target_os = "zkvm"))]
         let t4 = std::time::Instant::now();
-        stats.record_world(
-            state.fac(),
-            bf.clone(),
-            &evidence,
-            StageTimes {
-                wmc: t1 - t0,
-                posterior: t2 - t1,
-                flatten: t3 - t2,
-                display: naming_setup + (t4 - t3),
-            },
-            n_components,
-        );
+        #[cfg(not(target_os = "zkvm"))]
+        let times = StageTimes {
+            wmc: t1 - t0,
+            posterior: t2 - t1,
+            flatten: t3 - t2,
+            display: naming_setup + (t4 - t3),
+        };
+        #[cfg(target_os = "zkvm")]
+        let times = StageTimes::default();
+        stats.record_world(state.fac(), bf.clone(), &evidence, times, n_components);
     }
 
     stats.report(state);
