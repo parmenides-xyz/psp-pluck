@@ -224,9 +224,9 @@ pub struct LazyKCState {
     /// Configuration.
     pub cfg: LazyKCConfig,
     /// Start time for time limiting.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "zkvm")))]
     pub start_time: Option<std::time::Instant>,
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", target_os = "zkvm"))]
     pub start_time: Option<()>,
     /// Whether we hit a limit.
     pub hit_limit: bool,
@@ -740,7 +740,7 @@ impl LazyKCState {
 
     /// Check if we've exceeded the time limit.
     pub fn check_time_limit(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(not(any(target_arch = "wasm32", target_os = "zkvm")))]
         {
             if let (Some(start), Some(limit)) = (self.start_time, self.cfg.time_limit) {
                 return start.elapsed().as_secs_f64() > limit;
