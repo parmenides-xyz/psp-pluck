@@ -9,7 +9,10 @@ use std::collections::HashMap;
 use std::fmt;
 
 use rsdd::builder::bdd::RobddBuilder;
-use rsdd::builder::cache::AllIteTable;
+#[cfg(not(feature = "rsdd-lru"))]
+use rsdd::builder::cache::AllIteTable as ApplyTable;
+#[cfg(feature = "rsdd-lru")]
+use rsdd::builder::cache::LruIteTable as ApplyTable;
 use rsdd::builder::BottomUpBuilder;
 use rsdd::repr::{BddPtr, DDNNFPtr, PartialVariableOrder, VarLabel, VarOrder, WmcParams};
 use rsdd::util::semirings::Semiring as RsddSemiring;
@@ -20,7 +23,7 @@ use super::boolean_factorization::{
 use super::wmc::{Semiring, WeightMap, Wmc};
 
 /// The concrete BDD builder type, with the arena leaked to `'static`.
-type Builder = RobddBuilder<'static, AllIteTable<BddPtr<'static>>>;
+type Builder = RobddBuilder<'static, ApplyTable<BddPtr<'static>>>;
 
 #[inline]
 fn to_label(v: VarId) -> VarLabel {
@@ -82,7 +85,7 @@ impl RsddFactorizer {
     pub fn new() -> Self {
         let order = VarOrder::linear_order(0);
         let builder: &'static mut Builder =
-            Box::leak(Box::new(RobddBuilder::<AllIteTable<BddPtr>>::new(order)));
+            Box::leak(Box::new(RobddBuilder::<ApplyTable<BddPtr>>::new(order)));
         RsddFactorizer { builder }
     }
 }

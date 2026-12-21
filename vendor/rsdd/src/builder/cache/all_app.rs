@@ -4,13 +4,16 @@ use crate::{
     builder::cache::{Ite, IteTable},
     repr::DDNNFPtr,
 };
-use rustc_hash::FxHashMap;
+#[cfg(not(feature = "std-hash-cache"))]
+use rustc_hash::FxHashMap as CacheMap;
+#[cfg(feature = "std-hash-cache")]
+use std::collections::HashMap as CacheMap;
 
 /// An Ite structure, assumed to be in standard form.
 /// The top-level data structure that caches applications
 pub struct AllIteTable<T> {
     /// a vector of applications, indexed by the top label of the first pointer.
-    table: FxHashMap<(T, T, T), T>,
+    table: CacheMap<(T, T, T), T>,
 }
 
 impl<'a, T: DDNNFPtr<'a>> IteTable<'a, T> for AllIteTable<T> {
@@ -51,7 +54,7 @@ impl<'a, T: DDNNFPtr<'a>> IteTable<'a, T> for AllIteTable<T> {
 impl<'a, T: DDNNFPtr<'a>> AllIteTable<T> {
     fn new() -> AllIteTable<T> {
         AllIteTable {
-            table: FxHashMap::default(),
+            table: CacheMap::default(),
         }
     }
 }
