@@ -10,6 +10,7 @@ default = ["backend-rsdd"]
 # at compile time (enforced by a compile_error! guard in discrete_factorizations).
 backend-rsdd = ["dep:rsdd"]
 rsdd-lru = ["backend-rsdd"]
+rsdd-std-hash = ["backend-rsdd", "rsdd/std-hash-cache"]
 backend-oxidd = ["dep:oxidd"]
 backend-cudd = ["dep:cudd-sys"]
 backend-sylvan = ["dep:sylvan-sys"]

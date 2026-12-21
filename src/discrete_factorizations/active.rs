@@ -21,6 +21,11 @@ const _: () = assert!(
      (use --no-default-features to drop the default rsdd)"
 );
 
+const _: () = assert!(
+    !(cfg!(feature = "rsdd-lru") && cfg!(feature = "rsdd-std-hash")),
+    "select at most one RSDD apply-cache variant"
+);
+
 // Active Factorizer
 #[cfg(feature = "backend-cudd")]
 pub use super::cudd_impl::CuddFactorizer as Factorizer;
